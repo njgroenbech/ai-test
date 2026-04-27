@@ -1,0 +1,25 @@
+{
+  "name": "AI-Assisted Student Project",
+  "build": {
+    "dockerfile": "Dockerfile"
+  },
+  "workspaceFolder": "/workspaces/${localWorkspaceFolderBasename}",
+  "customizations": {
+    "vscode": {
+      "settings": {
+        "terminal.integrated.defaultProfile.linux": "bash",
+        "files.eol": "\n"
+      },
+      "extensions": [
+        "ms-vscode-remote.remote-containers",
+        "redhat.vscode-yaml",
+        "timonwong.shellcheck",
+        "yzhang.markdown-all-in-one",
+        "github.vscode-github-actions"
+      ]
+    }
+  },
+  "remoteEnv": {
+    "DEVCONTAINER": "true"
+  }
+}

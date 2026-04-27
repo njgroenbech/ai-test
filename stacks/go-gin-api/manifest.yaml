@@ -1,0 +1,17 @@
+name: go-gin-api
+kind: application
+summary: Go backend using Gin.
+ci_support: fragment
+starter_support: files
+languages:
+  - go
+frameworks:
+  - gin
+platforms:
+  - server
+quality_gate_commands:
+  - cd backend && test -z "$(gofmt -l .)"
+  - cd backend && go vet ./...
+  - cd backend && go test ./...
+test_commands:
+  - cd backend && go test ./...

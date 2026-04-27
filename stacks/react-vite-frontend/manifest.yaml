@@ -1,0 +1,19 @@
+name: react-vite-frontend
+kind: application
+summary: React frontend built with Vite.
+ci_support: fragment
+starter_support: files
+languages:
+  - javascript
+frameworks:
+  - react
+  - vite
+platforms:
+  - web
+quality_gate_commands:
+  - cd frontend && npm ci
+  - cd frontend && npm run test
+  - cd frontend && npm run build
+test_commands:
+  - cd frontend && npm ci
+  - cd frontend && npm run test

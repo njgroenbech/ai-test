@@ -1,0 +1,13 @@
+name: tailwind-web
+kind: shared
+summary: Tailwind CSS overlay for React/Vite-style web frontends.
+ci_support: advisory
+starter_support: files
+requires_application_platforms:
+  - web
+compatible_application_stacks:
+  - react-vite-frontend
+frameworks:
+  - tailwindcss
+platforms:
+  - web

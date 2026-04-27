@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+source "$(dirname "$0")/common.sh"
+
+ROOT="$(repo_root)"
+
+if [ "$#" -eq 0 ]; then
+  echo "Available specs:"
+  list_specs
+  exit 0
+fi
+
+SPEC_SLUG="$(slugify "$*")"
+SPEC_DIR="$ROOT/docs/specs/$SPEC_SLUG"
+NOTES_FILE="$SPEC_DIR/clarification-notes.md"
+
+if [ ! -d "$SPEC_DIR" ]; then
+  echo "Spec not found: $SPEC_DIR" >&2
+  exit 1
+fi
+
+if [ ! -f "$NOTES_FILE" ]; then
+  cat > "$NOTES_FILE" <<EOF
+# ${SPEC_SLUG} - Clarification Notes
+
+## Ambiguities To Resolve
+
+- Vague language:
+- Missing edge cases:
+- Missing error handling:
+- Missing non-functional targets:
+
+## Questions
+
+- Q-1:
+- Q-2:
+
+## Stack-Specific Checks
+
+Review the selected stack packs from \`project.manifest.yaml\` and verify the
+spec accounts for:
+
+- platform or runtime constraints
+- integration boundaries
+- testing implications
+- performance and security expectations
+EOF
+fi
+
+echo "Clarification workflow ready for: $SPEC_DIR"
+echo "Review these files:"
+echo "  - $SPEC_DIR/contract.md"
+echo "  - $SPEC_DIR/acceptance-tests.md"
+echo "  - $NOTES_FILE"
+

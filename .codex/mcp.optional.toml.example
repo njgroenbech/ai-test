@@ -1,0 +1,12 @@
+# Optional MCP server examples for Codex.
+# Copy only the blocks you actually want into `.codex/config.toml`.
+
+# Official docs lookup
+#[mcp_servers.docs_lookup]
+#command = "npx"
+#args = ["some-docs-mcp-server"]
+
+# Memory / long-running notes
+#[mcp_servers.memory]
+#command = "npx"
+#args = ["some-memory-mcp-server"]

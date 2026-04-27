@@ -1,0 +1,24 @@
+name: Student Project CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Add stack-specific setup steps here after the team chooses a stack.
+      # Keep test/build logic in scripts/test, scripts/lint, and scripts/build
+      # so local verification and CI run the same commands.
+
+      - name: Check template structure
+        run: scripts/doctor
+
+      - name: Run verification
+        run: scripts/verify

@@ -1,0 +1,128 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+source "$(dirname "$0")/common.sh"
+
+usage() {
+  cat <<'EOF'
+Usage: scripts/tag-release [--push] [--message message] [version]
+
+Create an annotated semver release tag from the default branch.
+
+Options:
+  --push              push the new tag to origin after creating it
+  --message message   custom annotated tag message
+
+If no version is provided, the script auto-increments the latest patch tag.
+If no semver tags exist yet, it starts at v0.1.0.
+EOF
+}
+
+next_version() {
+  local latest_tag="$1"
+  local version=''
+  local major=''
+  local minor=''
+  local patch=''
+
+  if [ -z "$latest_tag" ]; then
+    echo '0.1.0'
+    return 0
+  fi
+
+  version="${latest_tag#v}"
+  IFS='.' read -r major minor patch <<EOF
+$version
+EOF
+  echo "${major}.${minor}.$((patch + 1))"
+}
+
+PUSH_TAG='no'
+TAG_MESSAGE=''
+REQUESTED_VERSION=''
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --push)
+      PUSH_TAG='yes'
+      ;;
+    --message)
+      shift
+      [ "$#" -gt 0 ] || { echo 'Missing value for --message' >&2; usage >&2; exit 1; }
+      TAG_MESSAGE="$1"
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    -*)
+      echo "Unknown option: $1" >&2
+      usage >&2
+      exit 1
+      ;;
+    *)
+      if [ -n "$REQUESTED_VERSION" ]; then
+        echo 'Only one version argument is allowed.' >&2
+        usage >&2
+        exit 1
+      fi
+      REQUESTED_VERSION="$1"
+      ;;
+  esac
+  shift
+done
+
+ROOT="$(repo_root)"
+cd "$ROOT"
+
+if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  echo 'scripts/tag-release must run inside a git repository.' >&2
+  exit 1
+fi
+
+BRANCH="$(git branch --show-current)"
+DEFAULT_BRANCH="$(default_branch_name)"
+
+if [ "$BRANCH" != "$DEFAULT_BRANCH" ]; then
+  echo "Release tags must be created from $DEFAULT_BRANCH. Current branch: $BRANCH" >&2
+  exit 1
+fi
+
+if [ -n "$(git status --porcelain)" ]; then
+  echo 'Working tree is dirty. Commit or stash changes before tagging.' >&2
+  exit 1
+fi
+
+LATEST_TAG="$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n 1)"
+
+if [ -n "$REQUESTED_VERSION" ]; then
+  REQUESTED_VERSION="${REQUESTED_VERSION#v}"
+  if ! printf '%s\n' "$REQUESTED_VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+    echo "Invalid version: $REQUESTED_VERSION" >&2
+    echo 'Use semver format such as 1.2.3 or v1.2.3.' >&2
+    exit 1
+  fi
+  VERSION="$REQUESTED_VERSION"
+else
+  VERSION="$(next_version "$LATEST_TAG")"
+fi
+
+TAG_NAME="v$VERSION"
+
+if git rev-parse "$TAG_NAME" >/dev/null 2>&1; then
+  echo "Tag already exists: $TAG_NAME" >&2
+  exit 1
+fi
+
+TAG_MESSAGE="${TAG_MESSAGE:-Release $TAG_NAME}"
+
+git tag -a "$TAG_NAME" -m "$TAG_MESSAGE"
+
+if [ "$PUSH_TAG" = 'yes' ]; then
+  git push origin "$TAG_NAME"
+  echo "Created and pushed tag: $TAG_NAME"
+else
+  echo "Created local tag: $TAG_NAME"
+  echo "Run \`git push origin $TAG_NAME\` when ready."
+fi

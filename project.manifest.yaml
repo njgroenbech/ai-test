@@ -1,0 +1,15 @@
+# yaml-language-server: $schema=./schemas/project-manifest.schema.json
+project_name: change-me
+project_summary: Replace this summary after creating a new repo from the template.
+operating_profiles:
+  # Optional course or project emphasis, for example:
+  # - product-app
+  # - research-heavy
+stacks:
+  # Fresh student projects can leave this empty.
+  # Add names only after your team documents stack notes under stacks/custom/
+  # or deliberately chooses one of the examples.
+ai_tools:
+  - claude
+  - codex
+  - gemini

@@ -1,0 +1,13 @@
+name: Go Gin Backend Quality
+
+steps:
+  - uses: actions/checkout@v4
+  - uses: actions/setup-go@v5
+    with:
+      go-version-file: backend/go.mod
+  - name: Format check
+    run: cd backend && test -z "$(gofmt -l .)"
+  - name: Vet
+    run: cd backend && go vet ./...
+  - name: Test
+    run: cd backend && go test ./...

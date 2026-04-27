@@ -1,0 +1,43 @@
+export default function App() {
+  return (
+    <main className="mx-auto min-h-screen w-full max-w-6xl px-4 py-12 sm:px-6 lg:px-8">
+      <section className="overflow-hidden rounded-[28px] border border-slate-900/10 bg-white/75 p-8 shadow-[0_18px_40px_rgba(22,48,66,0.10)] backdrop-blur md:p-10">
+        <p className="m-0 text-xs font-semibold uppercase tracking-[0.18em] text-amber-700">
+          Starter Template
+        </p>
+        <h1 className="mt-4 text-4xl font-semibold leading-none tracking-tight text-slate-900 sm:text-5xl lg:text-6xl">
+          {{PROJECT_NAME}}
+        </h1>
+        <p className="mt-4 max-w-3xl text-base leading-7 text-slate-700 sm:text-lg">
+          {{PROJECT_SUMMARY}}
+        </p>
+      </section>
+
+      <section className="mt-6 grid gap-4 md:grid-cols-3">
+        <article className="rounded-3xl border border-slate-900/10 bg-white/70 p-6 shadow-sm backdrop-blur">
+          <h2 className="m-0 text-lg font-semibold text-slate-900">Backend</h2>
+          <p className="mt-3 text-sm leading-6 text-slate-700">
+            The Go Gin backend starter lives under <code>backend/</code> and
+            exposes <code>/health</code> and <code>/api/meta</code>.
+          </p>
+        </article>
+
+        <article className="rounded-3xl border border-slate-900/10 bg-white/70 p-6 shadow-sm backdrop-blur">
+          <h2 className="m-0 text-lg font-semibold text-slate-900">Frontend</h2>
+          <p className="mt-3 text-sm leading-6 text-slate-700">
+            The React Vite frontend starter lives under <code>frontend/</code>
+            with build and test scripts ready to refine.
+          </p>
+        </article>
+
+        <article className="rounded-3xl border border-slate-900/10 bg-white/70 p-6 shadow-sm backdrop-blur">
+          <h2 className="m-0 text-lg font-semibold text-slate-900">Overlays</h2>
+          <p className="mt-3 text-sm leading-6 text-slate-700">
+            Shared packs such as <code>tailwind-web</code>, <code>pwa-web</code>,
+            and <code>postgres</code> keep cross-cutting choices explicit.
+          </p>
+        </article>
+      </section>
+    </main>
+  );
+}

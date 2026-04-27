@@ -1,0 +1,186 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+source "$(dirname "$0")/common.sh"
+
+ROOT="$(repo_root)"
+MANIFEST="$ROOT/project.manifest.yaml"
+SETUP_BRIEF="$ROOT/docs/meta/setup-brief.md"
+NEXT_STEPS_FILE="$ROOT/docs/meta/next-steps.md"
+
+usage() {
+  cat <<'EOF'
+Usage: scripts/setup
+
+Configure the slim student project template.
+EOF
+}
+
+prompt_nonempty() {
+  local prompt="$1"
+  local value=''
+
+  while [ -z "$value" ]; do
+    printf '%s ' "$prompt" >&2
+    if ! IFS= read -r value; then
+      echo >&2
+      echo 'Setup aborted.' >&2
+      exit 1
+    fi
+    value="$(printf '%s' "$value" | sed 's/^ *//; s/ *$//')"
+  done
+
+  printf '%s' "$value"
+}
+
+prompt_optional() {
+  local prompt="$1"
+  local value=''
+
+  printf '%s ' "$prompt" >&2
+  if ! IFS= read -r value; then
+    echo >&2
+    printf ''
+    return 0
+  fi
+  printf '%s' "$(printf '%s' "$value" | sed 's/^ *//; s/ *$//')"
+}
+
+yaml_list_block() {
+  local key="$1"
+  local values="$2"
+
+  printf '%s:\n' "$key"
+  if [ -n "$values" ]; then
+    printf '%s\n' "$values" | awk 'NF { printf "  - %s\n", $0 }'
+  else
+    printf '  # none yet\n'
+  fi
+}
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "Unknown option: $1" >&2
+      usage >&2
+      exit 1
+      ;;
+  esac
+done
+
+mkdir -p "$ROOT/docs/meta" "$ROOT/stacks/custom"
+
+echo 'Slim Student Template Setup'
+echo
+
+PROJECT_NAME="$(prompt_nonempty 'Project name:')"
+PROJECT_SUMMARY="$(prompt_nonempty 'One-sentence project summary:')"
+STACK_NOTE="$(prompt_optional 'Chosen stack, if known already (leave blank if undecided):')"
+
+STACK_SLUG=''
+STACKS=''
+if [ -n "$STACK_NOTE" ]; then
+  STACK_SLUG="$(slugify "$STACK_NOTE")"
+  STACKS="$STACK_SLUG"
+  mkdir -p "$ROOT/stacks/custom/$STACK_SLUG"
+  if [ ! -f "$ROOT/stacks/custom/$STACK_SLUG/README.md" ]; then
+    cat > "$ROOT/stacks/custom/$STACK_SLUG/README.md" <<EOF
+# $STACK_NOTE
+
+Use this note to document the team's chosen stack.
+
+## Technologies
+
+- Language:
+- Framework:
+- Database or storage:
+- Hosting:
+
+## Commands
+
+- Run locally:
+- Test:
+- Lint:
+- Build:
+
+## Security Notes
+
+- Secrets and environment variables:
+- User data:
+- External services:
+EOF
+  fi
+  if [ ! -f "$ROOT/stacks/custom/$STACK_SLUG/manifest.yaml" ]; then
+    {
+      printf 'name: %s\n' "$(yaml_quote_string "$STACK_SLUG")"
+      echo 'kind: shared'
+      printf 'summary: %s\n' "$(yaml_quote_string "Student-owned stack notes for $STACK_NOTE.")"
+      echo 'ci_support: advisory'
+      echo 'starter_support: advisory'
+    } > "$ROOT/stacks/custom/$STACK_SLUG/manifest.yaml"
+  fi
+fi
+
+{
+  echo '# yaml-language-server: $schema=./schemas/project-manifest.schema.json'
+  printf 'project_name: %s\n' "$(yaml_quote_string "$PROJECT_NAME")"
+  printf 'project_summary: %s\n' "$(yaml_quote_string "$PROJECT_SUMMARY")"
+  echo 'operating_profiles:'
+  echo '  # Optional course or project emphasis, for example:'
+  echo '  # - product-app'
+  echo '  # - research-heavy'
+  yaml_list_block 'stacks' "$STACKS"
+  echo 'ai_tools:'
+  echo '  - claude'
+  echo '  - codex'
+  echo '  - gemini'
+} > "$MANIFEST"
+
+{
+  echo '# Setup Brief'
+  echo
+  printf '**Project:** %s\n' "$PROJECT_NAME"
+  printf '**Summary:** %s\n' "$PROJECT_SUMMARY"
+  echo
+  echo '## Stack'
+  echo
+  if [ -n "$STACK_NOTE" ]; then
+    printf '- Initial stack note: `%s`\n' "stacks/custom/$STACK_SLUG/README.md"
+  else
+    echo '- Stack undecided. Choose technologies as a team, then document them under `stacks/custom/`.'
+  fi
+  echo
+  echo '## AI Tools'
+  echo
+  echo '- Claude'
+  echo '- Codex'
+  echo '- Gemini'
+} > "$SETUP_BRIEF"
+
+{
+  echo '# Next Steps'
+  echo
+  echo '1. Read `README.md` and `AGENTS.md`.'
+  echo '2. Decide the project stack as a team.'
+  echo '3. Document stack notes under `stacks/custom/`.'
+  echo '4. Add `scripts/test`, `scripts/lint`, or `scripts/build` when your stack needs them.'
+  echo '5. Create the first feature spec with `scripts/new-spec feature-name`.'
+  echo '6. Run `scripts/verify` before pushing work.'
+} > "$NEXT_STEPS_FILE"
+
+"$ROOT/scripts/validate-manifest"
+"$ROOT/scripts/bootstrap-project"
+
+echo
+echo 'Setup complete.'
+printf 'Wrote %s\n' "${MANIFEST#$ROOT/}"
+printf 'Wrote %s\n' "${SETUP_BRIEF#$ROOT/}"
+printf 'Wrote %s\n' "${NEXT_STEPS_FILE#$ROOT/}"
+if [ -n "$STACK_SLUG" ]; then
+  printf 'Wrote %s\n' "stacks/custom/$STACK_SLUG/README.md"
+fi

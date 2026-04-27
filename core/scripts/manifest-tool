@@ -1,0 +1,305 @@
+#!/usr/bin/env ruby
+
+require 'yaml'
+
+SUPPORTED_AI_TOOLS = %w[claude codex gemini].freeze
+ALLOWED_CI_SUPPORT = %w[fragment advisory].freeze
+ALLOWED_STARTER_SUPPORT = %w[files advisory].freeze
+ALLOWED_OPERATING_PROFILES = %w[product-app api-only research-heavy].freeze
+
+def abort_with(message, code: 1)
+  warn message
+  exit code
+end
+
+def load_yaml_file(path, allow_arrays: false)
+  data = YAML.safe_load(File.read(path), permitted_classes: [], aliases: false)
+  data = {} if data.nil?
+
+  if data.is_a?(Hash) || (allow_arrays && data.is_a?(Array))
+    data
+  else
+    abort_with("Expected a YAML mapping in #{path}")
+  end
+rescue Errno::ENOENT
+  abort_with("Missing YAML file: #{path}")
+rescue Psych::SyntaxError => e
+  abort_with("YAML parse error in #{path}: #{e.message.lines.first.strip}")
+end
+
+def scalar_value(value)
+  case value
+  when nil
+    ''
+  when String, Numeric, TrueClass, FalseClass
+    value.to_s
+  else
+    ''
+  end
+end
+
+def list_values(value)
+  return [] unless value.is_a?(Array)
+
+  value.map do |item|
+    case item
+    when nil
+      nil
+    when String, Numeric, TrueClass, FalseClass
+      item.to_s
+    else
+      item.to_s
+    end
+  end.compact
+end
+
+def stack_entries(root)
+  patterns = [
+    File.join(root, 'stacks', 'custom', '*'),
+    File.join(root, 'stacks', '*'),
+    File.join(root, 'stacks', 'shared', '*')
+  ]
+
+  entries = patterns.flat_map { |pattern| Dir.glob(pattern) }
+    .select { |dir| File.directory?(dir) && File.exist?(File.join(dir, 'manifest.yaml')) }
+    .sort
+    .map do |dir|
+      manifest = load_yaml_file(File.join(dir, 'manifest.yaml'))
+      name = scalar_value(manifest['name'])
+      [name, dir, manifest]
+    end
+
+  entries.reject { |name, _, _| name.empty? }
+    .uniq { |name, _, _| name }
+end
+
+def duplicate_application_platforms(stacks, stack_map)
+  selected = Hash.new { |memo, key| memo[key] = [] }
+
+  stacks.each do |stack_name|
+    entry = stack_map[stack_name]
+    next unless entry
+    next unless scalar_value(entry[:manifest]['kind']) == 'application'
+
+    list_values(entry[:manifest]['platforms']).each do |platform|
+      selected[platform] << stack_name
+    end
+  end
+
+  selected.select { |_, names| names.length > 1 }
+end
+
+def selected_application_platforms(stacks, stack_map)
+  stacks.map do |stack_name|
+    entry = stack_map[stack_name]
+    next unless entry
+
+    manifest = entry[:manifest]
+    next unless scalar_value(manifest['kind']) == 'application'
+
+    list_values(manifest['platforms'])
+  end.compact.flatten.uniq
+end
+
+def selected_application_stacks(stacks, stack_map)
+  stacks.select do |stack_name|
+    entry = stack_map[stack_name]
+    entry && scalar_value(entry[:manifest]['kind']) == 'application'
+  end
+end
+
+def compatibility_warnings(stacks, stack_map)
+  warnings = []
+  selected_apps = selected_application_stacks(stacks, stack_map)
+
+  stacks.each do |stack_name|
+    entry = stack_map[stack_name]
+    next unless entry
+
+    compatible_apps = list_values(entry[:manifest]['compatible_application_stacks']).map(&:strip).reject(&:empty?)
+    next if compatible_apps.empty? || selected_apps.empty?
+    next if (selected_apps & compatible_apps).any?
+
+    warnings << "#{stack_name} currently ships generated integrations for #{compatible_apps.join(', ')}; current application stack(s): #{selected_apps.join(', ')} may need manual integration."
+  end
+
+  warnings
+end
+
+def manifest_warnings(stacks, stack_map)
+  warnings = []
+  selected_platforms = selected_application_platforms(stacks, stack_map)
+  selected_apps = selected_application_stacks(stacks, stack_map)
+
+  if stacks.include?('go-gin-api') && stacks.include?('react-vite-frontend')
+    missing = []
+    missing << 'tailwind-web' unless stacks.include?('tailwind-web')
+    missing << 'postgres' unless stacks.include?('postgres')
+    unless missing.empty?
+      warnings << "Suggested paved-road combo for split product apps: add #{missing.join(' and ')} to go-gin-api + react-vite-frontend."
+    end
+  end
+
+  if stacks.include?('docker-build') && (selected_platforms & %w[server web]).empty?
+    warnings << 'docker-build is selected without a web or server application stack; document which image is built and which smoke check proves it is usable.'
+  end
+
+  if stacks.include?('react-vite-frontend') && selected_apps == ['react-vite-frontend'] && stacks.include?('postgres')
+    warnings << 'react-vite-frontend + postgres is unusual without a backend stack; add an API/service owner or remove postgres until that boundary exists.'
+  end
+
+  warnings.concat(compatibility_warnings(stacks, stack_map))
+  warnings
+end
+
+def validate_manifest(manifest_path, root)
+  manifest = load_yaml_file(manifest_path)
+  stack_map = stack_entries(root).each_with_object({}) do |(name, dir, stack_manifest), memo|
+    memo[name] = { dir: dir, manifest: stack_manifest }
+  end
+
+  errors = []
+
+  project_name = scalar_value(manifest['project_name']).strip
+  project_summary = scalar_value(manifest['project_summary']).strip
+  stacks = list_values(manifest['stacks']).map(&:strip).reject(&:empty?)
+  ai_tools = list_values(manifest['ai_tools']).map(&:strip).reject(&:empty?)
+  operating_profiles = list_values(manifest['operating_profiles']).map(&:strip).reject(&:empty?)
+
+  errors << 'Missing required field: project_name' if project_name.empty?
+  errors << 'Missing required field: project_summary' if project_summary.empty?
+  duplicate_stacks = stacks.group_by(&:itself).select { |_, names| names.length > 1 }.keys.sort
+  unless duplicate_stacks.empty?
+    errors << 'Duplicate stacks:'
+    duplicate_stacks.each { |name| errors << "- #{name}" }
+  end
+
+  application_count = 0
+
+  stacks.each do |stack_name|
+    stack = stack_map[stack_name]
+    unless stack
+      errors << "Unknown stack pack: #{stack_name}"
+      next
+    end
+
+    stack_manifest = stack[:manifest]
+    application_count += 1 if scalar_value(stack_manifest['kind']) == 'application'
+
+    ci_support = scalar_value(stack_manifest['ci_support'])
+    unless ci_support.empty? || ALLOWED_CI_SUPPORT.include?(ci_support)
+      errors << "Invalid ci_support in #{stack_name}/manifest.yaml. Use fragment or advisory."
+    end
+
+    starter_support = scalar_value(stack_manifest['starter_support'])
+    unless starter_support.empty? || ALLOWED_STARTER_SUPPORT.include?(starter_support)
+      errors << "Invalid starter_support in #{stack_name}/manifest.yaml. Use files or advisory."
+    end
+
+    required_stacks = list_values(stack_manifest['requires_stacks']).map(&:strip).reject(&:empty?)
+    missing_required = required_stacks.reject { |required_stack| stacks.include?(required_stack) }
+    unless missing_required.empty?
+      errors << "#{stack_name} requires stack pack(s): #{missing_required.join(', ')}"
+    end
+
+    conflicting_stacks = list_values(stack_manifest['conflicts_with']).map(&:strip).reject(&:empty?)
+      .select { |conflicting_stack| conflicting_stack != stack_name && stacks.include?(conflicting_stack) }
+    unless conflicting_stacks.empty?
+      errors << "#{stack_name} conflicts with stack pack(s): #{conflicting_stacks.join(', ')}"
+    end
+  end
+
+  duplicate_application_platforms(stacks, stack_map).each do |platform, names|
+    errors << "Select at most one application stack for platform '#{platform}': #{names.sort.join(', ')}"
+  end
+
+  selected_platforms = selected_application_platforms(stacks, stack_map)
+  stacks.each do |stack_name|
+    stack = stack_map[stack_name]
+    next unless stack
+
+    list_values(stack[:manifest]['requires_application_platforms']).each do |platform|
+      next if selected_platforms.include?(platform)
+
+      errors << "#{stack_name} requires an application stack that declares platform: #{platform}"
+    end
+  end
+
+  errors << 'Select at least one ai_tool in ai_tools:' if ai_tools.empty?
+
+  duplicate_ai_tools = ai_tools.group_by(&:itself).select { |_, names| names.length > 1 }.keys.sort
+  unless duplicate_ai_tools.empty?
+    errors << 'Duplicate ai_tools:'
+    duplicate_ai_tools.each { |name| errors << "- #{name}" }
+  end
+
+  ai_tools.each do |tool|
+    next if SUPPORTED_AI_TOOLS.include?(tool)
+
+    errors << "Unsupported ai_tool: #{tool}. Supported values: #{SUPPORTED_AI_TOOLS.join(', ')}"
+  end
+
+  duplicate_profiles = operating_profiles.group_by(&:itself).select { |_, names| names.length > 1 }.keys.sort
+  unless duplicate_profiles.empty?
+    errors << 'Duplicate operating_profiles:'
+    duplicate_profiles.each { |name| errors << "- #{name}" }
+  end
+
+  operating_profiles.each do |profile|
+    next if ALLOWED_OPERATING_PROFILES.include?(profile)
+
+    errors << "Unsupported operating_profile: #{profile}. Supported values: #{ALLOWED_OPERATING_PROFILES.join(', ')}"
+  end
+
+  if operating_profiles.include?('product-app') && operating_profiles.include?('api-only')
+    errors << 'operating_profiles cannot include both product-app and api-only'
+  end
+
+  warnings = manifest_warnings(stacks, stack_map)
+
+  if errors.empty?
+    unless warnings.empty?
+      warn "Manifest validation warnings: #{manifest_path}"
+      warnings.each { |message| warn "- #{message}" }
+    end
+    return true
+  end
+
+  warn "Manifest validation failed: #{manifest_path}"
+  errors.each { |message| warn message }
+  unless warnings.empty?
+    warn 'Additional warnings:'
+    warnings.each { |message| warn "- #{message}" }
+  end
+  warn 'Available stack packs:'
+  stack_map.keys.sort.each { |name| warn "- #{name}" }
+  false
+end
+
+command = ARGV.shift
+abort_with('Usage: manifest-tool <command> ...') if command.nil? || command.empty?
+
+case command
+when 'scalar'
+  file = ARGV.shift
+  key = ARGV.shift
+  abort_with('Usage: manifest-tool scalar <file> <key>') unless file && key
+
+  data = load_yaml_file(file)
+  puts scalar_value(data[key])
+when 'list'
+  file = ARGV.shift
+  key = ARGV.shift
+  abort_with('Usage: manifest-tool list <file> <key>') unless file && key
+
+  data = load_yaml_file(file)
+  list_values(data[key]).each { |item| puts item }
+when 'validate-manifest'
+  file = ARGV.shift
+  root = ARGV.shift
+  abort_with('Usage: manifest-tool validate-manifest <manifest> <repo-root>') unless file && root
+
+  exit(validate_manifest(file, root) ? 0 : 1)
+else
+  abort_with("Unknown manifest-tool command: #{command}")
+end

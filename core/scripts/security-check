@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+source "$(dirname "$0")/common.sh"
+
+usage() {
+  cat <<'EOF'
+Usage: scripts/security-check
+
+Run lightweight repository security checks for the student template.
+EOF
+}
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "Unknown option: $1" >&2
+      usage >&2
+      exit 1
+      ;;
+  esac
+done
+
+ROOT="$(repo_root)"
+FAILURES=0
+
+fail() {
+  FAILURES=$((FAILURES + 1))
+  printf 'FAIL %s\n' "$1"
+}
+
+pass() {
+  printf 'PASS %s\n' "$1"
+}
+
+warn() {
+  printf 'WARN %s\n' "$1"
+}
+
+echo '== Security Check =='
+
+if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  SECRET_FILES="$(git ls-files | awk '
+    /\.(example|sample|template)$/ { next }
+    /(^|\/)\.env($|[.])/ || /\.(pem|key|p12|pfx)$/ || /(^|\/)id_rsa$/ || /(^|\/)id_ed25519$/ {
+      print
+    }
+  ')"
+
+  if [ -n "$SECRET_FILES" ]; then
+    fail 'Tracked secret-like files were found:'
+    printf '%s\n' "$SECRET_FILES" | sed 's/^/  - /'
+  else
+    pass 'No tracked secret-like filenames found'
+  fi
+
+  if git ls-files .github/workflows | grep -q .; then
+    pass 'GitHub Actions workflow files are tracked'
+  else
+    warn 'No GitHub Actions workflow files are tracked'
+  fi
+else
+  warn 'Not inside a git repository; tracked-file checks skipped'
+fi
+
+if [ -f "$ROOT/.gitignore" ]; then
+  if grep -Eq '(^|/)\.env([[:space:]]|$)|^\*.pem$|^\*.key$' "$ROOT/.gitignore"; then
+    pass '.gitignore includes common secret patterns'
+  else
+    warn '.gitignore does not list common secret patterns such as .env, *.pem, and *.key'
+  fi
+else
+  warn '.gitignore is missing'
+fi
+
+if [ -f "$ROOT/AGENTS.md" ]; then
+  pass 'AGENTS.md is present'
+else
+  fail 'AGENTS.md is missing'
+fi
+
+if [ "$FAILURES" -gt 0 ]; then
+  echo
+  echo "Security check failed with $FAILURES issue(s)." >&2
+  exit 1
+fi
+
+echo
+echo 'Security check passed.'

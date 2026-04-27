@@ -1,0 +1,31 @@
+{
+  "context": {
+    "fileName": [
+      "AGENTS.md",
+      "GEMINI.md",
+      "project.manifest.yaml",
+      ".gemini/context-index.md",
+      "docs/meta/setup-brief.md",
+      "docs/meta/next-steps.md",
+      "docs/meta/stack-profile.md",
+      ".meta-template/project-context.json"
+    ]
+  },
+  "mcpServers": {
+    "github": {
+      "command": "docker",
+      "args": [
+        "run",
+        "-i",
+        "--rm",
+        "-e",
+        "GITHUB_PERSONAL_ACCESS_TOKEN",
+        "ghcr.io/github/github-mcp-server"
+      ]
+    },
+    "playwright": {
+      "command": "npx",
+      "args": ["-y", "@playwright/mcp@latest"]
+    }
+  }
+}

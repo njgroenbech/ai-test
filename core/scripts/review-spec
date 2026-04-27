@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+source "$(dirname "$0")/common.sh"
+
+ROOT="$(repo_root)"
+
+if [ "$#" -eq 0 ]; then
+  echo "Available specs:"
+  list_specs
+  exit 0
+fi
+
+SPEC_SLUG="$(slugify "$*")"
+SPEC_DIR="$ROOT/docs/specs/$SPEC_SLUG"
+REVIEW_NOTES_FILE="$(spec_review_notes_path "$SPEC_DIR")"
+COMPLIANCE_FILE="$(resolved_spec_compliance_impact_path "$SPEC_DIR")"
+SIGN_OFF_FILE="$(spec_sign_off_path "$SPEC_DIR")"
+
+if [ ! -d "$SPEC_DIR" ]; then
+  echo "Spec not found: $SPEC_DIR" >&2
+  exit 1
+fi
+
+if [ ! -f "$REVIEW_NOTES_FILE" ]; then
+  cat > "$REVIEW_NOTES_FILE" <<EOF
+# ${SPEC_SLUG} - Review Notes
+
+## Feasibility
+
+- Is the proposed solution the simplest one that satisfies the contract?
+
+## Architecture Risks
+
+- Risk 1:
+- Risk 2:
+
+## Compliance Review
+
+- Does the feature reduce, preserve, or expand compliance risk?
+- Are the defaults, accessibility choices, retention choices, and access boundaries acceptable?
+- Does \`compliance-impact.md\` need to be tightened before implementation?
+
+## Open Questions
+
+- Q-1:
+- Q-2:
+
+## Stack Review
+
+Review the selected stack packs from \`project.manifest.yaml\` and confirm the
+design accounts for:
+
+- runtime and deployment model
+- data boundaries
+- integration patterns
+- testing strategy
+- observability, performance, and security
+EOF
+fi
+
+if sign_off_recommended_for_repo && [ ! -f "$SIGN_OFF_FILE" ]; then
+  SPEC_TITLE="$(sed -n 's/^# //p' "$SPEC_DIR/README.md" | head -n 1)"
+  create_spec_sign_off_template "$SIGN_OFF_FILE" "${SPEC_TITLE:-$SPEC_SLUG}" "$(date +%Y-%m-%d)"
+fi
+
+echo "Review workflow ready for: $SPEC_DIR"
+echo "Focus on:"
+echo "  - contract.md"
+echo "  - acceptance-tests.md"
+echo "  - compliance-impact.md (or legacy privacy-impact.md)"
+echo "  - technical-design.md"
+echo "  - implementation-slices.md"
+echo "  - decisions.md"
+echo "  - review-notes.md"
+if sign_off_recommended_for_repo; then
+  echo "  - sign-off.md"
+fi
+
+if [ -f "$COMPLIANCE_FILE" ]; then
+  COMPLIANCE_STATUS="$(spec_compliance_status "$SPEC_DIR")"
+  echo "Compliance status: ${COMPLIANCE_STATUS:-unset}"
+else
+  echo "Compliance status: missing ($COMPLIANCE_FILE)"
+fi
+
+if sign_off_recommended_for_repo; then
+  SIGN_OFF_EXPECTATION="$(sign_off_expectation_for_spec "$SPEC_DIR")"
+  SIGN_OFF_STATUS="$(spec_sign_off_status "$SPEC_DIR")"
+  echo "Human sign-off: $SIGN_OFF_EXPECTATION (${SIGN_OFF_STATUS:-missing})"
+fi
+
+if spec_doc_changes_without_compliance_update "$SPEC_SLUG"; then
+  echo "Reminder: spec docs changed without updating docs/specs/$SPEC_SLUG/compliance-impact.md"
+fi
+
+REVIEW_FAILURES="$(collect_spec_review_failures "$SPEC_SLUG" "$SPEC_DIR" "$COMPLIANCE_FILE")"
+if [ -n "$REVIEW_FAILURES" ]; then
+  echo 'Governance findings:'
+  printf '%s\n' "$REVIEW_FAILURES" | sed 's/^/  - /'
+fi

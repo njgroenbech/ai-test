@@ -1,0 +1,37 @@
+export default function App() {
+  return (
+    <main className="app-shell">
+      <section className="hero-card">
+        <p className="eyebrow">Starter Template</p>
+        <h1>{{PROJECT_NAME}}</h1>
+        <p className="summary">{{PROJECT_SUMMARY}}</p>
+      </section>
+
+      <section className="grid">
+        <article>
+          <h2>Backend</h2>
+          <p>
+            The Go Gin backend starter lives under <code>backend/</code> and
+            exposes <code>/health</code> and <code>/api/meta</code>.
+          </p>
+        </article>
+
+        <article>
+          <h2>Frontend</h2>
+          <p>
+            The React Vite frontend starter lives under <code>frontend/</code>
+            with build and test scripts ready to refine.
+          </p>
+        </article>
+
+        <article>
+          <h2>PWA Overlay</h2>
+          <p>
+            If <code>pwa-web</code> is selected, installability assets are
+            added under <code>frontend/public/</code>.
+          </p>
+        </article>
+      </section>
+    </main>
+  );
+}

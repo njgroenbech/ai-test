@@ -1,0 +1,23 @@
+{
+  "project_name": "change-me",
+  "project_summary": "Replace this summary after creating a new repo from the template.",
+  "ai_tools": ["claude", "codex", "gemini"],
+  "operating_profiles": [],
+  "stacks": [],
+  "languages": [],
+  "frameworks": [],
+  "platforms": [],
+  "datastores": [],
+  "realtime": [],
+  "quality_gates": [],
+  "test_commands": [],
+  "workflow_scripts": ["scripts/setup", "scripts/validate-manifest", "scripts/bootstrap-project", "scripts/doctor", "scripts/status", "scripts/security-check", "scripts/verify", "scripts/new-spec"],
+  "docs": {
+    "specs": "docs/specs",
+    "adr": "docs/adr",
+    "notes": "docs/notes",
+    "runbooks": "docs/runbooks",
+    "responsible_use": "docs/specs/{feature-name}/responsible-use.md",
+    "stack_profile": "docs/meta/stack-profile.md"
+  }
+}

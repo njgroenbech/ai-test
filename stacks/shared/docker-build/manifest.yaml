@@ -1,0 +1,5 @@
+name: docker-build
+kind: shared
+summary: Docker image build verification for multi-service or full-stack repos.
+ci_support: advisory
+starter_support: advisory

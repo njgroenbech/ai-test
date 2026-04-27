@@ -1,0 +1,13 @@
+name: Python Django Backend Quality
+
+steps:
+  - uses: actions/checkout@v4
+  - uses: actions/setup-python@v5
+    with:
+      python-version: '3.12'
+  - name: Install backend dependencies
+    run: python3 -m pip install -r backend/requirements.txt
+  - name: Django system check
+    run: cd backend && python3 manage.py check
+  - name: Run backend tests
+    run: cd backend && python3 manage.py test

@@ -1,0 +1,128 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+source "$(dirname "$0")/common.sh"
+
+usage() {
+  cat <<'EOF'
+Usage: scripts/verify [--hygiene-only | --project-only]
+
+Run the shared student-project verification workflow.
+
+Default behavior runs repository hygiene, security checks, and any executable
+student-owned project scripts:
+
+  scripts/test
+  scripts/lint
+  scripts/build
+
+Options:
+  --hygiene-only  run only manifest, docs, and security checks
+  --project-only  run only executable project scripts
+EOF
+}
+
+MODE='all'
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --hygiene-only)
+      MODE='hygiene'
+      ;;
+    --project-only)
+      MODE='project'
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "Unknown option: $1" >&2
+      usage >&2
+      exit 1
+      ;;
+  esac
+  shift
+done
+
+ROOT="$(repo_root)"
+RAN_PROJECT_SCRIPT='no'
+
+run_optional_script() {
+  local script_path="$1"
+  local label="$2"
+
+  if [ -x "$script_path" ]; then
+    RAN_PROJECT_SCRIPT='yes'
+    printf 'Running %s: %s\n' "$label" "${script_path#$ROOT/}"
+    "$script_path"
+  elif [ -f "$script_path" ]; then
+    printf 'Skipping %s: %s exists but is not executable\n' "$label" "${script_path#$ROOT/}"
+  else
+    printf 'Skipping %s: %s not present\n' "$label" "${script_path#$ROOT/}"
+  fi
+}
+
+run_hygiene_checks() {
+  echo '== Verify: repository hygiene =='
+
+  if manifest_is_valid; then
+    echo 'Project manifest is valid.'
+  else
+    echo 'Project manifest is missing or invalid.' >&2
+    echo 'Run scripts/setup or edit project.manifest.yaml.' >&2
+    return 1
+  fi
+
+  if [ -d "$ROOT/docs" ]; then
+    echo 'Docs directory is present.'
+  else
+    echo 'Missing docs/ directory.' >&2
+    return 1
+  fi
+
+  if [ -d "$ROOT/rules" ]; then
+    echo 'Rules directory is present.'
+  else
+    echo 'Missing rules/ directory.' >&2
+    return 1
+  fi
+
+  echo
+  "$ROOT/scripts/security-check"
+}
+
+run_project_checks() {
+  echo '== Verify: student project scripts =='
+  run_optional_script "$ROOT/scripts/test" 'tests'
+  run_optional_script "$ROOT/scripts/lint" 'lint'
+  run_optional_script "$ROOT/scripts/build" 'build'
+
+  if [ "$RAN_PROJECT_SCRIPT" = 'no' ]; then
+    echo 'No executable project scripts found yet. This is OK for a fresh student repo.'
+  fi
+}
+
+case "$MODE" in
+  hygiene)
+    run_hygiene_checks
+    ;;
+  project)
+    run_project_checks
+    ;;
+  all)
+    run_hygiene_checks
+    echo
+    run_project_checks
+    ;;
+esac
+
+if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  echo
+  echo '== Working Tree =='
+  git diff --stat --compact-summary || true
+fi
+
+echo
+echo 'Verification passed.'

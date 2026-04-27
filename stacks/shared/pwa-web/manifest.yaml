@@ -1,0 +1,11 @@
+name: pwa-web
+kind: shared
+summary: Progressive web app overlay for installable web frontends with explicit manifest, service worker, and cache policy.
+ci_support: advisory
+starter_support: files
+requires_application_platforms:
+  - web
+compatible_application_stacks:
+  - react-vite-frontend
+platforms:
+  - web

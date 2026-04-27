@@ -1,0 +1,9 @@
+name: postgres
+kind: shared
+summary: PostgreSQL relational database pack for server-owned persistence.
+ci_support: advisory
+starter_support: advisory
+requires_application_platforms:
+  - server
+datastores:
+  - postgres

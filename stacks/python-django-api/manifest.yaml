@@ -1,0 +1,18 @@
+name: python-django-api
+kind: application
+summary: Python backend using Django.
+ci_support: fragment
+starter_support: files
+languages:
+  - python
+frameworks:
+  - django
+platforms:
+  - server
+quality_gate_commands:
+  - cd backend && python3 -m pip install -r requirements.txt
+  - cd backend && python3 manage.py check
+  - cd backend && python3 manage.py test
+test_commands:
+  - cd backend && python3 -m pip install -r requirements.txt
+  - cd backend && python3 manage.py test

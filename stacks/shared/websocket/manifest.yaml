@@ -1,0 +1,7 @@
+name: websocket
+kind: shared
+summary: Real-time messaging or event delivery over WebSockets.
+ci_support: advisory
+starter_support: advisory
+realtime:
+  - websocket

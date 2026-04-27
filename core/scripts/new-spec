@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+source "$(dirname "$0")/common.sh"
+
+if [ "$#" -eq 0 ]; then
+  echo "Usage: scripts/new-spec <feature-name>" >&2
+  exit 1
+fi
+
+ROOT="$(repo_root)"
+FEATURE_NAME="$*"
+FEATURE_SLUG="$(slugify "$FEATURE_NAME")"
+SPEC_DIR="$ROOT/docs/specs/$FEATURE_SLUG"
+TEMPLATE_DIR="$ROOT/docs/specs/_template"
+RENDER_DATE="$(date +%Y-%m-%d)"
+
+if [ -d "$SPEC_DIR" ] && find "$SPEC_DIR" -mindepth 1 -maxdepth 1 | read -r _; then
+  echo "Spec already exists: $SPEC_DIR" >&2
+  exit 1
+fi
+
+mkdir -p "$SPEC_DIR"
+
+for template_file in "$TEMPLATE_DIR"/*.md; do
+  output_file="$SPEC_DIR/$(basename "$template_file")"
+  render_template_file "$template_file" "$output_file" "$FEATURE_NAME" "$FEATURE_SLUG" "$RENDER_DATE"
+done
+
+echo "Created spec directory: $SPEC_DIR"
+echo "Next steps:"
+echo "  1. Fill in contract.md, acceptance-tests.md, and responsible-use.md"
+echo "  2. Add technical-design.md when the implementation approach is clear"
+echo "  3. Run scripts/verify before implementation is called done"

@@ -1,0 +1,34 @@
+# Shared workflow context lives in AGENTS.md, .codex/context-index.md,
+# docs/meta/stack-profile.md, and .meta-template/project-context.json.
+# GitHub is the default MCP baseline; see .codex/mcp.optional.toml.example for
+# optional browser/docs/memory examples.
+
+[shell_environment_policy]
+inherit = "core"
+ignore_default_excludes = true
+include_only = ["PATH", "HOME", "GITHUB_PERSONAL_ACCESS_TOKEN"]
+
+[mcp_servers.github]
+command = "docker"
+args = ["run", "-i", "--rm", "-e", "GITHUB_PERSONAL_ACCESS_TOKEN", "ghcr.io/github/github-mcp-server"]
+env_vars = ["GITHUB_PERSONAL_ACCESS_TOKEN"]
+
+[mcp_servers.playwright]
+command = "npx"
+args = ["-y", "@playwright/mcp@latest"]
+
+[agents]
+max_threads = 6
+max_depth = 1
+
+[agents.explorer]
+description = "Read-only evidence gatherer for code, docs, and stack-pack behavior."
+config_file = "agents/explorer.toml"
+
+[agents.reviewer]
+description = "Reviewer focused on correctness, regressions, verification, and stack-specific risks."
+config_file = "agents/reviewer.toml"
+
+[agents.docs_researcher]
+description = "Documentation-focused role for specs, runbooks, and workflow consistency."
+config_file = "agents/docs-researcher.toml"

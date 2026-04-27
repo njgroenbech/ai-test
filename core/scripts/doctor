@@ -1,0 +1,181 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+source "$(dirname "$0")/common.sh"
+
+PASS_COUNT=0
+WARN_COUNT=0
+FAIL_COUNT=0
+
+usage() {
+  cat <<'EOF'
+Usage: scripts/doctor
+
+Check the local environment and the slim student template structure.
+EOF
+}
+
+record_pass() {
+  PASS_COUNT=$((PASS_COUNT + 1))
+  printf 'PASS %s\n' "$1"
+}
+
+record_warn() {
+  WARN_COUNT=$((WARN_COUNT + 1))
+  printf 'WARN %s\n' "$1"
+}
+
+record_fail() {
+  FAIL_COUNT=$((FAIL_COUNT + 1))
+  printf 'FAIL %s\n' "$1"
+}
+
+check_command() {
+  local command_name="$1"
+  local message="$2"
+  local required="${3:-yes}"
+
+  if command -v "$command_name" >/dev/null 2>&1; then
+    record_pass "$message ($command_name found)"
+  elif [ "$required" = 'yes' ]; then
+    record_fail "$message ($command_name missing)"
+  else
+    record_warn "$message ($command_name missing)"
+  fi
+}
+
+check_directory() {
+  local path="$1"
+  local message="$2"
+
+  if [ -d "$path" ]; then
+    record_pass "$message"
+  else
+    record_fail "$message (missing)"
+  fi
+}
+
+check_file() {
+  local path="$1"
+  local message="$2"
+  local required="${3:-yes}"
+
+  if [ -f "$path" ]; then
+    record_pass "$message"
+  elif [ "$required" = 'yes' ]; then
+    record_fail "$message (missing)"
+  else
+    record_warn "$message (missing)"
+  fi
+}
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "Unknown option: $1" >&2
+      usage >&2
+      exit 1
+      ;;
+  esac
+done
+
+ROOT="$(repo_root)"
+MANIFEST="$(manifest_path)"
+
+check_ruby_version() {
+  local min_major=2
+  local min_minor=6
+
+  if ! command -v ruby >/dev/null 2>&1; then
+    record_fail "Ruby is required by core/scripts/manifest-tool (ruby missing); install Ruby ${min_major}.${min_minor}+"
+    return
+  fi
+
+  local version major minor
+  version="$(ruby -e 'puts RUBY_VERSION' 2>/dev/null)"
+  if [ -z "$version" ]; then
+    record_fail "Ruby is required by core/scripts/manifest-tool (could not read RUBY_VERSION)"
+    return
+  fi
+
+  major="${version%%.*}"
+  minor="${version#*.}"
+  minor="${minor%%.*}"
+
+  if [ "$major" -gt "$min_major" ] || { [ "$major" -eq "$min_major" ] && [ "$minor" -ge "$min_minor" ]; }; then
+    record_pass "Ruby ${version} is available for the manifest parser"
+  else
+    record_fail "Ruby ${version} is too old for core/scripts/manifest-tool; install Ruby ${min_major}.${min_minor}+"
+  fi
+}
+
+echo '== Environment =='
+check_command git 'Git is available'
+check_ruby_version
+check_command gh 'GitHub CLI is available for PR and CI workflows' 'no'
+
+echo
+echo '== Template Structure =='
+check_file "$ROOT/README.md" 'README.md is present'
+check_file "$ROOT/AGENTS.md" 'AGENTS.md is present'
+check_file "$MANIFEST" 'project.manifest.yaml is present'
+check_directory "$ROOT/docs" 'docs/ directory is present'
+check_directory "$ROOT/rules" 'rules/ directory is present'
+check_directory "$ROOT/.github" '.github/ directory is present'
+check_directory "$ROOT/.devcontainer" '.devcontainer/ directory is present'
+check_file "$ROOT/.devcontainer/devcontainer.json" '.devcontainer/devcontainer.json is present'
+check_file "$ROOT/.devcontainer/Dockerfile" '.devcontainer/Dockerfile is present'
+check_directory "$ROOT/.agents/skills" '.agents/skills/ directory is present'
+check_directory "$ROOT/stacks/custom" 'stacks/custom/ directory is present'
+
+echo
+echo '== Dev Container =='
+if [ "${DEVCONTAINER:-}" = 'true' ] || [ "${REMOTE_CONTAINERS:-}" = 'true' ]; then
+  record_pass 'Running inside a VS Code Dev Container'
+elif [ -f '/.dockerenv' ]; then
+  record_warn 'Running inside a container, but not clearly a VS Code Dev Container'
+else
+  record_warn 'Not running inside a dev container'
+fi
+
+check_command docker 'Docker is available for rebuilding the dev container' 'no'
+
+echo
+echo '== Manifest =='
+if manifest_is_valid; then
+  PROJECT_NAME="$(yaml_scalar "$MANIFEST" 'project_name')"
+  PROJECT_SUMMARY="$(yaml_scalar "$MANIFEST" 'project_summary')"
+  SELECTED_STACKS="$(manifest_stacks | awk 'NF')"
+  STACK_LABEL="$(printf '%s\n' "$SELECTED_STACKS" | awk 'BEGIN { ORS = "" } { printf "%s%s", (NR == 1 ? "" : ", "), $0 }')"
+
+  record_pass 'Project manifest is valid'
+  printf 'INFO Project: %s\n' "${PROJECT_NAME:-change-me}"
+  printf 'INFO Summary: %s\n' "${PROJECT_SUMMARY:-No summary recorded}"
+  printf 'INFO Stacks: %s\n' "${STACK_LABEL:-none yet}"
+else
+  record_fail 'Project manifest is invalid; run scripts/setup or edit project.manifest.yaml'
+fi
+
+echo
+echo '== Optional Student Scripts =='
+for script_name in test lint build; do
+  if [ -x "$ROOT/scripts/$script_name" ]; then
+    record_pass "scripts/$script_name is executable"
+  elif [ -f "$ROOT/scripts/$script_name" ]; then
+    record_warn "scripts/$script_name exists but is not executable"
+  else
+    record_warn "scripts/$script_name is not present yet"
+  fi
+done
+
+echo
+printf 'Summary: %s passed, %s warnings, %s failed\n' "$PASS_COUNT" "$WARN_COUNT" "$FAIL_COUNT"
+
+if [ "$FAIL_COUNT" -gt 0 ]; then
+  exit 1
+fi

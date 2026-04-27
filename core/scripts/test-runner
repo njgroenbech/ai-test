@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+source "$(dirname "$0")/common.sh"
+
+ensure_valid_manifest
+run_stack_commands 'test_commands' 'Running test command'

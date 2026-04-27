@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+source "$(dirname "$0")/common.sh"
+
+usage() {
+  cat <<'EOF'
+Usage: scripts/commit-dev [--all] [--push] [-m message] [message]
+
+Run selected stack quality gates, commit the intended changes on the current
+feature branch, warn about obvious compliance-artifact drift, and optionally
+push the branch.
+
+Options:
+  --all         stage all tracked and untracked changes before committing
+  --push        push the current branch after a successful commit
+  -m, --message provide an explicit commit message
+EOF
+}
+
+STAGE_ALL='no'
+PUSH_AFTER_COMMIT='no'
+COMMIT_MESSAGE=''
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --all)
+      STAGE_ALL='yes'
+      ;;
+    --push)
+      PUSH_AFTER_COMMIT='yes'
+      ;;
+    -m|--message)
+      shift
+      if [ "$#" -eq 0 ]; then
+        echo 'Missing value for --message' >&2
+        usage >&2
+        exit 1
+      fi
+      COMMIT_MESSAGE="$1"
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    --)
+      shift
+      if [ "$#" -gt 0 ]; then
+        COMMIT_MESSAGE="$*"
+      fi
+      break
+      ;;
+    -*)
+      echo "Unknown option: $1" >&2
+      usage >&2
+      exit 1
+      ;;
+    *)
+      COMMIT_MESSAGE="$*"
+      break
+      ;;
+  esac
+  shift
+done
+
+ensure_valid_manifest
+
+BRANCH="$(git branch --show-current)"
+DEFAULT_BRANCH="$(default_branch_name)"
+
+if [ "$BRANCH" = "$DEFAULT_BRANCH" ] || [ "$BRANCH" = 'main' ] || [ "$BRANCH" = 'master' ]; then
+  echo "Refusing to commit on $BRANCH. Create a short-lived feature branch first." >&2
+  exit 1
+fi
+
+run_stack_commands 'quality_gate_commands' 'Running quality gate'
+run_operating_profile_checks 'commit-dev'
+
+COMPLIANCE_WARNINGS="$(collect_compliance_change_warnings)"
+if [ -n "$COMPLIANCE_WARNINGS" ]; then
+  echo 'Compliance reminders:'
+  printf '%s\n' "$COMPLIANCE_WARNINGS" | sed 's/^/- /'
+fi
+
+if [ "$STAGE_ALL" = 'yes' ]; then
+  echo 'Staging all tracked and untracked changes...'
+  git add -A
+fi
+
+if git diff --cached --quiet; then
+  echo 'No staged changes to commit.' >&2
+  echo 'Stage the intended files first, or rerun with --all to stage everything.' >&2
+  exit 1
+fi
+
+if [ -n "$(git diff --name-only)" ] || [ -n "$(git ls-files --others --exclude-standard)" ]; then
+  echo 'Note: unstaged or untracked changes remain in the working tree and will not be part of this commit.'
+fi
+
+echo 'Staged changes:'
+git diff --cached --stat
+
+COMMIT_MESSAGE="${COMMIT_MESSAGE:-chore: update project files}"
+
+git commit -m "$COMMIT_MESSAGE"
+
+if [ "$PUSH_AFTER_COMMIT" = 'yes' ]; then
+  git push -u origin "$BRANCH"
+else
+  echo "Commit created locally on $BRANCH."
+  echo "Run \`git push -u origin $BRANCH\` or rerun \`scripts/commit-dev --push\` when ready."
+fi

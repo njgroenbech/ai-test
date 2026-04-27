@@ -1,0 +1,16 @@
+name: Flutter Quality
+
+steps:
+  - uses: actions/checkout@v4
+  - uses: subosito/flutter-action@v2
+    with:
+      channel: stable
+  - name: Install dependencies
+    run: flutter pub get
+  - name: Format check
+    run: dart format --set-exit-if-changed .
+  - name: Analyze
+    run: flutter analyze
+  - name: Run tests
+    run: flutter test
+
